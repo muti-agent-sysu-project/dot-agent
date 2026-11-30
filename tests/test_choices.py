@@ -1,5 +1,5 @@
 import asyncio
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
 
@@ -46,3 +46,13 @@ def test_invalid_local_model_and_early_disagreement():
     client = model(GenerationResult("A"), GenerationResult("B"))
     signal, first = asyncio.run(SignalCollector(client).collect("q", unanimous_only=True))
     assert signal.consistency == 0 and first.text == "A" and client.generate.await_count == 2
+
+
+def test_benchmark_process_key_overrides_saved_key():
+    from eval.mmlu_pro import cloud_client
+
+    file = Mock()
+    file.is_file.return_value = True
+    file.read_text.return_value = "CLOUD_API_KEY=stale-test-key"
+    with patch.dict("os.environ", {"CLOUD_API_KEY": "process-test-key"}, clear=True):
+        assert cloud_client(file).api_key == "process-test-key"

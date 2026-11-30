@@ -48,7 +48,7 @@ def rows(split, limit):
     return selected
 
 
-def cloud_client(file=ROOT / ".env", model_override=None):
+def cloud_client(file=ROOT / ".env", model_override=None, *, direct=False):
     env = {}
     if file.is_file():
         for line in file.read_text(encoding="utf-8-sig").splitlines():
@@ -56,14 +56,14 @@ def cloud_client(file=ROOT / ".env", model_override=None):
             if key.strip() in {"CLOUD_MODEL", "CLOUD_API_KEY", "CLOUD_BASE_URL", "DEEPSEEK_API_KEY"}:
                 env[key.strip()] = value.strip().strip("'\"")
     for name in ("CLOUD_MODEL", "CLOUD_API_KEY", "CLOUD_BASE_URL", "DEEPSEEK_API_KEY"):
-        if name not in env and name in os.environ:
+        if name in os.environ:
             env[name] = os.environ[name]
     url = env.get("CLOUD_BASE_URL", "https://api.deepseek.com")
     key = OpenAICompatClient.cloud_key(env, url)
     if not key:
         raise ValueError("configure CLOUD_API_KEY or an official DEEPSEEK_API_KEY for cloud measurement")
     return OpenAICompatClient(url, key, model_override or env.get("CLOUD_MODEL", "deepseek-flash"),
-                              thinking="disabled")
+                              thinking="disabled", direct=direct)
 
 
 def freeze_threshold(probes, budget=0.30):
@@ -86,12 +86,12 @@ async def run(args):
     threshold = None if calibration else json.loads(config.read_text())["threshold"]
     tier = ModelTier.MC if args.phase == "cloud" else ModelTier.MD
     local_class = ForcedLocal if args.phase == "forced" else OpenAICompatClient
-    client = cloud_client(args.cloud_env, args.cloud_model) if tier is ModelTier.MC else local_class(
+    client = cloud_client(args.cloud_env, args.cloud_model, direct=args.cloud_direct) if tier is ModelTier.MC else local_class(
         args.local_url, "", "Qwen3-4B", tier=tier)
     interactive = args.phase in {"live", "hybrid"}
     if interactive:
         os.environ["DOT_CHOICE_THRESHOLD"] = str(threshold)
-        expert = cloud_client(args.cloud_env, args.cloud_model) if args.phase == "hybrid" else client
+        expert = cloud_client(args.cloud_env, args.cloud_model, direct=args.cloud_direct) if args.phase == "hybrid" else client
         agent = AgentPipeline(client, expert, run_id="mmlu-pro-" + args.phase)
     metered = MeteredClient(client, CallMeter(), run_id="mmlu-pro-" + args.phase, retries=0)
     if args.phase in {"cloud", "hybrid"}:
@@ -209,6 +209,7 @@ if __name__ == "__main__":
     parser.add_argument("--cloud-env", type=Path, default=ROOT / ".env",
                         help="configuration file for cloud measurement")
     parser.add_argument("--cloud-model", help="override the configured cloud model")
+    parser.add_argument("--cloud-direct", action="store_true", help="connect without the system HTTP proxy")
     args = parser.parse_args()
     if args.per_subject < 1: parser.error("--per-subject must be positive")
     if args.phase == "report": report(args)

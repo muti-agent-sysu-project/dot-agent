@@ -20,6 +20,19 @@ MMLU-Pro 使用官方数据提交 `b189ec765aa7ed75c8acfea42df31fdae71f97be`。�
 全部本地推理统一使用官方 Qwen3-4B Q4_K_M、RTX 5060 Laptop 和 llama.cpp 单槽，关闭思考模式。相比每题简短推理，选择性复核平均耗时下降 34.6%，生成 token 下降 40.9%，输入 token 从 20,289 增加到 25,661。完成率配对结果为改善 9 题、退化 7 题，样本不足以确定准确率差。60 题接受初答，36 题进入复核。该结果只覆盖这四个科目的 96 道题。历史报告中的 7B 调度微基准保留其原模型记录。
 [官方 Qwen3-4B GGUF](https://huggingface.co/Qwen/Qwen3-4B-GGUF/tree/bc640142c66e1fdd12af0bd68f40445458f3869b)
 
+### DeepSeek Flash 对照
+
+2026-11-30 在同一批 96 题上运行全云和端云两种策略。全云的每道题，以及端云需要复核的题，都使用 DeepSeek Flash、相同提示和 192 个输出 token 上限，关闭思考模式。端云沿用已经冻结的 Qwen3-4B 阈值。
+
+| 路由 | 正确 | 平均 | P95 | 云调用 | 云输入（缓存命中） | 云输出 | 估算费用 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 每题 DeepSeek Flash | 81/96 | 979 ms | 1,376 ms | 96 | 18,461（0） | 4,939 | $0.005733 |
+| Qwen3-4B 初答加选择性云复核 | 62/96 | 464 ms | 1,484 ms | 35 | 6,174（640） | 2,551 | $0.002363 |
+
+端云级联的平均耗时下降 52.6%，云调用减少 63.5%，估算费用下降 58.8%。P95 增加 108 ms，正确题数减少 19 道，其中全云独赢 20 道，级联独赢 1 道。两组各有一个截断输出计错，其用量仍计入费用。
+
+费用按当次非高峰时段的官方单价和 provider usage 估算，包含测试题的所有模型调用，预检用量另计。两臂在同一晚顺序运行，端云臂的 640 个输入缓存命中按实际费率入账。[DeepSeek 模型及计价](https://api-docs.deepseek.com/quick_start/pricing/)
+
 ## 复跑
 
 安装 `pyarrow`。把上述版本的两份 Parquet 放在 `runtime/mmlu-pro/test.parquet` 和 `runtime/mmlu-pro/validation.parquet`。评分脚本启动时核对哈希。用 llama.cpp 在 `127.0.0.1:18141` 启动模型，别名为 `Qwen3-4B`，选择 `--reasoning off -c 8192 -np 1`。
@@ -32,5 +45,5 @@ python eval/mmlu_pro.py forced --out reports/mmlu-run
 python eval/mmlu_pro.py report --out reports/mmlu-run
 ```
 
-对照云端可使用 `cloud` 和 `hybrid` 两个阶段。默认云端为 DeepSeek 官方的 `deepseek-flash`，关闭思考模式。`--cloud-env` 可指向已有配置文件，`--cloud-model` 可显式指定模型。官方端点接受 `DEEPSEEK_API_KEY`，通用配置使用 `CLOUD_API_KEY`。成功请求的账本按输入、输出和服务端所报缓存命中 token 分列。
+对照云端可在同一输出目录运行 `cloud` 和 `hybrid`，再用 `report` 汇总。`--cloud-env` 可指向配置文件，进程环境中的同名变量优先。`--cloud-model` 可指定模型，`--cloud-direct` 可复现本次直连网络路径。官方端点接受 `DEEPSEEK_API_KEY`，通用配置使用 `CLOUD_API_KEY`。默认采用 DeepSeek 官方的 `deepseek-flash`，关闭思考模式。
 [DeepSeek 接口](https://api-docs.deepseek.com/zh-cn/) · [计价](https://api-docs.deepseek.com/quick_start/pricing/)

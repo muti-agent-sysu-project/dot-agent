@@ -26,9 +26,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _make_opener(base_url: str):
+def _make_opener(base_url: str, *, direct: bool = False):
     handlers = [_NoRedirect()]
-    if urlsplit(base_url).hostname in ("127.0.0.1", "localhost", "::1"):
+    if direct or urlsplit(base_url).hostname in ("127.0.0.1", "localhost", "::1"):
         handlers.append(urllib.request.ProxyHandler({}))
     return urllib.request.build_opener(*handlers)
 
@@ -37,7 +37,7 @@ class OpenAICompatClient(ModelClient):
     tier = ModelTier.MC
 
     def __init__(self, base_url=None, api_key=None, model=None, timeout_s=120.0,
-                 *, tier=ModelTier.MC, thinking=None):
+                 *, tier=ModelTier.MC, thinking=None, direct: bool = False):
         self.tier = tier
         self.base_url = (base_url or os.environ.get("CLOUD_BASE_URL", "https://api.deepseek.com")).rstrip("/")
         self.api_key = (self.cloud_key(os.environ, self.base_url) if api_key is None and tier is ModelTier.MC
@@ -49,7 +49,7 @@ class OpenAICompatClient(ModelClient):
             raise ValueError("thinking must be enabled or disabled")
         self.thinking = thinking
         self.name = f"{'local' if tier is ModelTier.MD else 'cloud'}:{self.model}"
-        self.opener = _make_opener(self.base_url)
+        self.opener = _make_opener(self.base_url, direct=direct)
 
     @staticmethod
     def cloud_key(env, base_url):

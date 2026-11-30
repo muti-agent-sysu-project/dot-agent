@@ -59,6 +59,17 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual((result.prompt_tokens, result.completion_tokens), (7, 2))
         self.assertFalse(result.usage_missing)
 
+    def test_direct_cloud_disables_proxy_and_keeps_redirect_protection(self):
+        from dot_agent.gateway.openai_compat import _make_opener, _NoRedirect
+        from urllib.request import ProxyHandler
+
+        with patch.dict(os.environ, {"HTTPS_PROXY": "http://127.0.0.1:1"}, clear=True):
+            normal = _make_opener("https://api.deepseek.com")
+            direct = _make_opener("https://api.deepseek.com", direct=True)
+        self.assertTrue(any(isinstance(handler, ProxyHandler) for handler in normal.handlers))
+        self.assertFalse(any(isinstance(handler, ProxyHandler) for handler in direct.handlers))
+        self.assertTrue(any(isinstance(handler, _NoRedirect) for handler in direct.handlers))
+
     def test_probe_accepts_an_intentional_one_token_stop_and_records_probability(self):
         self.server.body["choices"][0] = {
             "message": {"content": "J"}, "finish_reason": "length",
