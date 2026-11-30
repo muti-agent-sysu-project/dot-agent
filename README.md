@@ -40,6 +40,7 @@ Windows 如需独立环境，可先运行 `python -m venv .venv`，之后用 `.\
 | [AutoDL 接入](docs/AUTODL_MAINLINE.md) | Linux 真实模型与私密配置入口 |
 | [团队整合来源](docs/TEAM_INTEGRATION.md) | 各家实现的贡献与吸收范围 |
 | [参考基线](docs/REFERENCE_BASELINE.md) | 独立原型及模式差异 |
+| [MMLU-Pro 选择题对照](docs/MMLU_PRO_CASCADE.md) | Qwen3-4B 选择性复核、实测结果和云端对照入口 |
 | [部署纪律](docs/DEPLOYMENT.md) | 版本固定、模型校验与计量边界 |
 
 ## 系统流程

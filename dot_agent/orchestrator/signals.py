@@ -61,7 +61,7 @@ class SignalCollector:
         except RuntimeError:  # GenerationError 与 model_http_*/connection 均为 RuntimeError
             return None
 
-    async def collect(self, prompt: str) -> tuple[SignalScores, GenerationResult | None]:
+    async def collect(self, prompt: str, *, unanimous_only: bool = False) -> tuple[SignalScores, GenerationResult | None]:
         """返回 (信号, greedy 试答结果)。greedy 结果供路由判本地时复用。
 
         greedy 为 None 表示本地模型连试答都没完成，调用方必须走升级路径，
@@ -76,6 +76,8 @@ class SignalCollector:
         missing = False
         for _ in range(self.k - 1):
             r = await self._sample(prompt, 0.7)
+            if unanimous_only and (r is None or normalize_answer(r.text) != samples[0]):
+                return SignalScores(alpha_quantile=aq, consistency=0.0), greedy
             if r is None:
                 missing = True
                 continue

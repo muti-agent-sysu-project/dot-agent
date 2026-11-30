@@ -34,10 +34,8 @@ def make_clients(
     strict = os.environ.get("DOT_REQUIRE_REAL") == "1"
     if local is None:
         if os.environ.get("LOCAL_BASE_URL"):
-            if not os.environ.get("LOCAL_MODEL"):
-                raise RuntimeError("LOCAL_BASE_URL requires LOCAL_MODEL")
             local = OpenAICompatClient(
-                base_url=os.environ["LOCAL_BASE_URL"], model=os.environ["LOCAL_MODEL"],
+                base_url=os.environ["LOCAL_BASE_URL"], model=os.environ.get("LOCAL_MODEL", "Qwen3-4B"),
                 api_key=os.environ.get("LOCAL_API_KEY", ""), tier=ModelTier.MD,
             )
             info["local"] = f"openai-compat-local:{local.model}"
@@ -56,7 +54,7 @@ def make_clients(
         info["local"] = local.name
 
     if cloud is None:
-        if os.environ.get("CLOUD_API_KEY"):
+        if OpenAICompatClient.cloud_key(os.environ, os.environ.get("CLOUD_BASE_URL", "https://api.deepseek.com")):
             cloud = OpenAICompatClient(thinking=os.environ.get("CLOUD_THINKING") or None)
             info["cloud"] = f"openai-compat:{cloud.model}"
         else:

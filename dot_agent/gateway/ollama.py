@@ -18,7 +18,7 @@ import urllib.error
 import urllib.request
 
 from ..types import Caller, GenerationResult, ModelTier
-from .base import ModelClient
+from .base import ModelClient, require_qwen3_4b
 
 
 class OllamaClient(ModelClient):
@@ -34,7 +34,7 @@ class OllamaClient(ModelClient):
         import os
 
         self.host = (host or os.environ.get("OLLAMA_HOST", "http://localhost:11434")).rstrip("/")
-        self.model = model or os.environ.get("OLLAMA_MODEL", "qwen3:4b")
+        self.model = require_qwen3_4b(model or os.environ.get("OLLAMA_MODEL", "qwen3:4b"))
         self.timeout_s = timeout_s
         self.want_logprobs = want_logprobs
         self.name = f"ollama:{self.model}"

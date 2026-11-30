@@ -52,7 +52,7 @@
 启动已安装模型的 Ollama 后，可分别传入两份本地检出目录复测。省略模型参数会改用固定节点耗时，覆盖无边图、有独立慢节点的图和串行链。
 
 ```bash
-python eval/bench_scheduler.py --checkout <checkout-path> --ollama-model qwen2.5:7b-instruct --repeats 2
+python eval/bench_scheduler.py --checkout <checkout-path> --ollama-model qwen3:4b --repeats 2
 ```
 
 ## 实测结果（2026-11-22）

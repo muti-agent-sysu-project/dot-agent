@@ -38,11 +38,13 @@ class CallMeter:
         requested_tier: ModelTier = ModelTier.MD,
         usage_missing: bool = False,
         note: str = "",
+        cached_prompt_tokens: int | None = None,
     ) -> None:
         self.logs.append(
             CallLog(
                 caller, tier, prompt_tokens, completion_tokens, latency_s,
                 requested_tier=requested_tier, usage_missing=usage_missing, note=note,
+                cached_prompt_tokens=cached_prompt_tokens,
             )
         )
 

@@ -26,6 +26,7 @@ from .gateway.base import ModelClient
 from .gateway.meter import CallMeter
 from .gateway.metered import MeteredClient
 from .orchestrator.decomposer import TaskDecomposer
+from .orchestrator.choices import DEFAULT_THRESHOLD, choice_cascade
 from .orchestrator.escalator import EscalationGuard
 from .orchestrator.evidence import EvidenceWorkflow, validate_sources
 from .orchestrator.router import POLICY, Router
@@ -77,7 +78,8 @@ class AgentPipeline:
 
     # ------------------------------------------------------------------ #
     async def run(self, query: str, *, sources: list[dict] | None = None,
-                  selector: str = "bm25") -> RunResult:
+                  selector: str = "bm25", choices: list[str] | None = None,
+                  allow_cloud: bool = True) -> RunResult:
         """对外请求入口：模型侧异常收敛成失败结果，不让 HTTP 层返回裸 500。
 
         校验类 ValueError 仍向上抛出（HTTP 层按 400 处理）；模型调用失败
@@ -86,7 +88,8 @@ class AgentPipeline:
         """
         t0 = time.perf_counter()
         try:
-            return await self._run(query, sources=sources, selector=selector)
+            return await self._run(query, sources=sources, selector=selector,
+                                   choices=choices, allow_cloud=allow_cloud)
         except RuntimeError as error:  # GenerationError / model_http_* / model_connection_error
             code = str(error) or type(error).__name__
             print(f"[pipeline] 请求失败: {code}", file=sys.stderr)
@@ -99,12 +102,24 @@ class AgentPipeline:
                                   success=False, error=code)
 
     async def _run(self, query: str, *, sources: list[dict] | None = None,
-                   selector: str = "bm25") -> RunResult:
+                   selector: str = "bm25", choices=None, allow_cloud=True) -> RunResult:
         if not isinstance(query, str) or not query.strip():
             raise ValueError("invalid_query")
         if selector not in ("bm25", "local", "full", "rule"):
             raise ValueError("invalid_selector")
         t0 = time.perf_counter()
+        if choices is not None:
+            if sources is not None or selector != "bm25" or type(allow_cloud) is not bool:
+                raise ValueError("invalid_choice_options")
+            from .gateway.stub import StubModelClient
+            expert = self.local
+            if (allow_cloud and self.cloud.tier is ModelTier.MC
+                    and not isinstance(self.cloud.inner, StubModelClient)):
+                expert = MeteredClient(self.cloud.inner, self.meter, run_id=self.run_id, retries=0)
+            threshold = float(os.environ.get("DOT_CHOICE_THRESHOLD", DEFAULT_THRESHOLD))
+            answer, path, first = await choice_cascade(self.local, expert, query, choices, threshold)
+            trace = [f"local answer probability={first.probability}, threshold={threshold}"]
+            return self._finalize(query, answer, Label.QA, path, trace, t0)
         if sources is not None:
             sources = validate_sources(sources)
             cloud = MeteredClient(self.cloud.inner, self.meter, run_id=self.run_id,
@@ -251,7 +266,7 @@ class AgentPipeline:
 
     async def _fast_path(self, query: str, verify_kind: str, trace: list[str]) -> tuple[str, bool]:
         """本地直答；k=3 一致性（复用 SignalCollector 的 greedy 结果当答案）。"""
-        sig, greedy = await self.signals.collect(query)
+        sig, greedy = await self.signals.collect(query, unanimous_only=True)
         if greedy is None:  # 本地试答被截断/空答/连接失败 → 交给上层升级
             trace.append("fast_path 本地试答不可用（截断/空答/失败）→ 升级完整流水线")
             return "", False

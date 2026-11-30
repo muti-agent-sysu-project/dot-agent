@@ -46,7 +46,10 @@ def test_sources_reach_actual_http_pipeline_and_citations_are_serialized(http_ap
 @pytest.mark.parametrize("body", [[], {"query":5}, {"query":" "},
     {"query":QUERY,"sources":None}, {"query":QUERY,"sources":[]},
     {"query":QUERY,"sources":SOURCES,"selector":"full"},
-    {"query":QUERY,"sources":SOURCES,"selector":"bad"}])
+    {"query":QUERY,"sources":SOURCES,"selector":"bad"},
+    {"query":QUERY,"choices":["A"]},
+    {"query":QUERY,"choices":["A","B"],"allow_cloud":"false"},
+    {"query":QUERY,"choices":["A","B"],"sources":SOURCES}])
 def test_invalid_http_input_is_rejected_before_model_calls(http_api, body):
     url, _, local, cloud = http_api
     status, result = post(url, body)
@@ -59,6 +62,14 @@ def test_query_only_http_request_remains_supported(http_api):
     status, result = post(url, {"query":"你好"})
     assert status == 200 and result["success"]
     assert result["provided_sources"] == result["citations"] == []
+
+
+def test_structured_choice_can_run_entirely_on_device(http_api):
+    url, _, local, cloud = http_api
+    local.replies = ["B", "Final: A"]
+    status, result = post(url, {"query": "Which?", "choices": ["first", "second"], "allow_cloud": False})
+    assert status == 200 and result["answer"] == "A" and result["path"] == "choice_reason_md"
+    assert len(local.calls) == 2 and not cloud.calls
 
 
 def test_http_failure_keeps_metrics_and_redacts_provider_error(http_api):

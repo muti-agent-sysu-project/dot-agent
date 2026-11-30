@@ -99,7 +99,8 @@ class MeteredClient(ModelClient):
                           failed.completion_tokens if failed else 0,
                           time.perf_counter() - started,
                           failed.usage_missing if failed else True,
-                          str(e) if isinstance(e, GenerationError) else type(e).__name__)
+                          str(e) if isinstance(e, GenerationError) else type(e).__name__,
+                          failed.cached_prompt_tokens if failed else None)
                 if attempt < self.retries and _is_transient(str(e)):
                     await asyncio.sleep(min(2.0**attempt, 8.0))
                     continue
@@ -112,7 +113,7 @@ class MeteredClient(ModelClient):
             self._log(
                 caller, self.tier, requested_tier,
                 result.prompt_tokens, result.completion_tokens,
-                result.latency_s, result.usage_missing, None,
+                result.latency_s, result.usage_missing, None, result.cached_prompt_tokens,
             )
             return result
         raise last_err or RuntimeError("unreachable")
@@ -120,11 +121,12 @@ class MeteredClient(ModelClient):
     def _log(
         self, caller: Caller, tier: ModelTier, requested_tier: ModelTier,
         pt: int, ct: int, latency: float, usage_missing: bool, error: str | None,
+        cached_prompt_tokens: int | None = None,
     ) -> None:
         self.meter.log_call(
             caller=caller, tier=tier, requested_tier=requested_tier,
             prompt_tokens=pt, completion_tokens=ct, latency_s=latency,
-            usage_missing=usage_missing, note=error or "",
+            usage_missing=usage_missing, note=error or "", cached_prompt_tokens=cached_prompt_tokens,
         )
         try:
             store.record_call(

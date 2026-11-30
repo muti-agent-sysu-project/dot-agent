@@ -14,6 +14,12 @@ from abc import ABC, abstractmethod
 from ..types import Caller, GenerationResult, ModelTier
 
 
+def require_qwen3_4b(model: str) -> str:
+    if model.lower() not in {"qwen3-4b", "qwen/qwen3-4b", "qwen3:4b"}:
+        raise ValueError("local inference requires Qwen3-4B")
+    return model
+
+
 class ModelClient(ABC):
     tier: ModelTier
     name: str

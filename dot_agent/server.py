@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .gateway.factory import make_clients, warmup_real
+from .orchestrator.choices import validate_choices
 from .pipeline import AgentPipeline
 from .orchestrator.evidence import validate_sources
 
@@ -106,6 +107,14 @@ class Handler(BaseHTTPRequestHandler):
                 options = {"sources": validate_sources(body["sources"]), "selector": selector}
             elif selector != "bm25":
                 raise ValueError("selector_requires_sources")
+            if "choices" in body:
+                validate_choices(body["choices"])
+                allow_cloud = body.get("allow_cloud", True)
+                if "sources" in body or type(allow_cloud) is not bool:
+                    raise ValueError("invalid_choice_options")
+                options.update(choices=body["choices"], allow_cloud=allow_cloud)
+            elif "allow_cloud" in body:
+                raise ValueError("allow_cloud requires choices")
         except ValueError as error:
             self._send_json({"error": str(error)}, status=400)
             return

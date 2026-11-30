@@ -16,7 +16,7 @@ from dot_agent.gateway.factory import make_clients, warmup_real
 from dot_agent.gateway.openai_compat import OpenAICompatClient, GenerationError
 from dot_agent.gateway.meter import CallMeter
 from dot_agent.gateway.metered import MeteredClient
-from dot_agent.types import ModelTier
+from dot_agent.types import Caller, ModelTier
 from dot_agent.pipeline import AgentPipeline
 
 
@@ -59,8 +59,26 @@ class GatewayTests(unittest.TestCase):
         self.assertEqual((result.prompt_tokens, result.completion_tokens), (7, 2))
         self.assertFalse(result.usage_missing)
 
+    def test_probe_accepts_an_intentional_one_token_stop_and_records_probability(self):
+        self.server.body["choices"][0] = {
+            "message": {"content": "J"}, "finish_reason": "length",
+            "logprobs": {"content": [{"token": "J", "logprob": -0.25}]},
+        }
+        local = OpenAICompatClient(self.url, "", "Qwen3-4B", tier=ModelTier.MD)
+        result = asyncio.run(local.generate("choose", max_tokens=1, caller=Caller.CHOICE_PROBE))
+        self.assertEqual(result.text, "J")
+        self.assertAlmostEqual(result.answer_probability, 0.778800783, places=8)
+        self.assertIs(self.server.seen[0][2]["logprobs"], True)
+        with self.assertRaises(GenerationError):
+            asyncio.run(local.generate("choose", max_tokens=1))
+
+    def test_official_key_alias_is_only_sent_to_the_official_provider(self):
+        env = {"DEEPSEEK_API_KEY": "dummy-test"}
+        self.assertEqual(OpenAICompatClient.cloud_key(env, "https://api.deepseek.com"), "dummy-test")
+        self.assertEqual(OpenAICompatClient.cloud_key(env, "https://api.deepseek.com.example.org"), "")
+
     def test_local_factory_never_inherits_cloud_key(self):
-        with patch.dict(os.environ, {'LOCAL_BASE_URL': self.url, 'LOCAL_MODEL': 'qwen-local',
+        with patch.dict(os.environ, {'LOCAL_BASE_URL': self.url, 'LOCAL_MODEL': 'Qwen3-4B',
                         'CLOUD_API_KEY': 'fake-test-key', 'CLOUD_THINKING': 'disabled',
                         'DOT_REQUIRE_REAL': '1'}, clear=True):
             local, cloud, _ = make_clients()
@@ -121,7 +139,7 @@ class GatewayTests(unittest.TestCase):
 
     def test_mainline_four_modes_use_gateway(self):
         from eval.runner import ModeRunner
-        local = OpenAICompatClient(self.url, '', 'local', tier=ModelTier.MD)
+        local = OpenAICompatClient(self.url, '', 'Qwen3-4B', tier=ModelTier.MD)
         with patch.dict(os.environ, {'DOT_REQUIRE_REAL': '1'}), \
              patch('dot_agent.gateway.metered.store.record_call'), \
              patch('dot_agent.gateway.store.record_task'):

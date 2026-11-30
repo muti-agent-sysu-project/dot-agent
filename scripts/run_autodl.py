@@ -33,7 +33,7 @@ def main():
         load_key(SECRET)
     except (OSError, ValueError):
         parser.exit(2, "无法安全加载远程密钥；检查原文件和600权限。\n")
-    defaults = {"LOCAL_BASE_URL": "http://127.0.0.1:8000/v1", "LOCAL_MODEL": "qwen-local",
+    defaults = {"LOCAL_BASE_URL": "http://127.0.0.1:8000/v1", "LOCAL_MODEL": "Qwen3-4B",
                 "CLOUD_BASE_URL": "https://api.deepseek.com", "CLOUD_MODEL": "deepseek-flash",
                 "CLOUD_THINKING": "disabled"}
     for key, value in defaults.items():

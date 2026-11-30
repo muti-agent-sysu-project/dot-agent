@@ -42,6 +42,7 @@ class Caller(str, Enum):
     EVIDENCE_ANSWER = "evidence_answer"
     EVIDENCE_FALLBACK = "evidence_fallback"
     WARMUP = "warmup"
+    CHOICE_PROBE = "choice_probe"
 
 
 @dataclass
@@ -86,6 +87,9 @@ class GenerationResult:
     # 后端未回报 usage 时为 True：token 数不可信，计量侧记 NULL 不并入
     # 口径（known_subtotal + unknown_usage_calls 分列，不虚报不假报）
     usage_missing: bool = False
+
+    answer_probability: float | None = None  # probability of the single emitted answer token
+    cached_prompt_tokens: int | None = None
 
 
 @dataclass
@@ -143,6 +147,7 @@ class CallLog:
     requested_tier: ModelTier = ModelTier.MD  # 与 tier 不同 = 云端降级到本地
     usage_missing: bool = False
     note: str = ""
+    cached_prompt_tokens: int | None = None
 
 
 @dataclass
