@@ -4,7 +4,7 @@
   缓存查询 → 分类（L1/L2）→ 快速通道或重流水线 → 汇总 → 写缓存 → 记指标
 
 快速通道：策略 decompose=False（QA）→ 本地直答 + k=3 一致性校验。
-重流水线：分解 → 依赖图 → 逐层并行执行（每子任务：信号收集 → 路由分配 →
+重流水线：分解 → 依赖图 → 按前驱就绪执行（每子任务：信号收集 → 路由分配 →
 生成 → 校验 → 失败升级，受 EscalationGuard 约束）→ 本地汇总。
 
 L3 运行时重分类钩子：快速通道一致性不过 → 升级 REASONING 走完整流水线；
@@ -125,6 +125,11 @@ class AgentPipeline:
         if cached is not None:
             trace.append(f"cache_hit（deterministic={features.deterministic}）")
             return self._finalize(query, cached, Label.QA, "cache_hit", trace, t0)
+
+        calculation = self.tools.try_integer_calculation(query)
+        if calculation is not None:
+            trace.append("整条请求匹配整数算式，由本地计算器直接求值")
+            return self._finalize(query, calculation.output, Label.TOOLUSE, "local_calculator", trace, t0)
 
         # 2. 分类（L1 短路 / L2 兜底）
         meter.stage("classify")
@@ -288,18 +293,21 @@ class AgentPipeline:
 
             # DoT 设计：每个子问题都携带原题与已完成答案，直接前驱单独强调，
             # 避免小模型把子问题当成脱离原题的孤立问句（论文 solve_Sub_Question）。
-            # 超预算按完成顺序丢弃最早答案（drop-oldest），原题永不丢弃。
+            # 超预算时先丢弃旁支答案，最后再裁剪直接前驱；原题始终保留。
             # 字节预算是上下文装配策略而非计量——计量仍只用后端真实 usage。
             direct = set(st.deps)
-            kept = list(ctx)
-            total_b = sum(len(ctx[d].encode("utf-8")) for d in kept)
+            kept = dict.fromkeys(ctx)
+            sizes = {d: len(answer.encode("utf-8")) for d, answer in ctx.items()}
+            total_b = sum(sizes.values())
             headroom = (self.context_budget_bytes
                         - len(query.encode("utf-8"))
                         - len(st.description.encode("utf-8")))
-            while kept and total_b > headroom:
-                dropped = kept.pop(0)
-                total_b -= len(ctx[dropped].encode("utf-8"))
-                trace.append(f"{st.id} 上下文预算超限，丢弃最早前驱 {dropped}")
+            for candidate in sorted(ctx, key=direct.__contains__):
+                if total_b <= headroom:
+                    break
+                del kept[candidate]
+                total_b -= sizes[candidate]
+                trace.append(f"{st.id} 上下文预算超限，丢弃 {candidate}")
             solved = "\n".join(
                 f"{d}: {ctx[d]}" + ("（直接相关，重点参考）" if d in direct else "")
                 for d in kept

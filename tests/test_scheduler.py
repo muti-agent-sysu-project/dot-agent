@@ -63,6 +63,71 @@ def test_scheduler_run_order_and_ctx():
     assert answers == {"s1": "ans-s1", "s2": "ans-s2", "s3": "ans-s3"}
 
 
+def test_explicit_independence_and_invalid_graphs():
+    _, _, nodes = asyncio.run(_run_with_edges("NONE"))
+    assert all(st.deps == [] and st.level == 0 and not st.key for st in nodes)
+    _, _, nodes = asyncio.run(_run_with_edges("```text\n- s1 → s3\n```"))
+    assert [st.deps for st in nodes] == [[], [], ["s1"]]
+    for reply in ("", "s1 -> s3\nnot an edge", "s1 -> s9", "s2 -> s2", "s1 -> s2\ns2 -> s1"):
+        _, order, nodes = asyncio.run(_run_with_edges(reply))
+        assert order == ["s1", "s2", "s3"]
+        assert [st.deps for st in nodes] == [[], ["s1"], ["s2"]]
+        assert not any(st.key for st in nodes)
+
+
+def test_truncated_judge_output_uses_chain():
+    from dot_agent.gateway.openai_compat import GenerationError
+    from dot_agent.types import GenerationResult
+
+    def truncated(*_):
+        raise GenerationError("model_incomplete_answer", GenerationResult(text="s1 ->"))
+
+    scheduler = TaskScheduler(StubModelClient(ModelTier.MD, behavior=truncated))
+    assert asyncio.run(scheduler.judge_deps("q", _subs("a", "b"))) is None
+
+
+def test_ready_child_can_unblock_unrelated_slow_root():
+    async def run():
+        scheduler = TaskScheduler(StubModelClient(ModelTier.MD, behavior=lambda *_: "s1 -> s3"))
+        child_finished = asyncio.Event()
+
+        async def execute(st, ctx):
+            if st.id == "s2":
+                await asyncio.wait_for(child_finished.wait(), timeout=2)
+                assert ctx == {}
+            if st.id == "s3":
+                assert ctx == {"s1": "s1"}
+                child_finished.set()
+            return st.id
+
+        result = await scheduler.run("q", _subs("a", "b", "c"), execute)
+        assert list(result) == ["s1", "s2", "s3"]
+    asyncio.run(run())
+
+
+def test_error_drains_running_sibling_without_starting_descendant():
+    async def run():
+        scheduler = TaskScheduler(StubModelClient(ModelTier.MD, behavior=lambda *_: "s1 -> s3"))
+        finished = []
+
+        async def execute(st, ctx):
+            if st.id == "s1":
+                raise RuntimeError("failed")
+            assert st.id == "s2"
+            await asyncio.sleep(0.01)
+            finished.append(st.id)
+            return "ok"
+
+        try:
+            await scheduler.run("q", _subs("a", "b", "c"), execute)
+        except RuntimeError as exc:
+            assert str(exc) == "failed"
+        else:
+            raise AssertionError("scheduler swallowed failure")
+        assert finished == ["s2"]
+    asyncio.run(run())
+
+
 def test_escalation_guard_limit():
     g = EscalationGuard(max_serial=3)
     assert g.can_escalate()

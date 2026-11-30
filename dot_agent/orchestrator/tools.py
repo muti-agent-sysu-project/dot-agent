@@ -13,6 +13,12 @@ from dataclasses import dataclass
 from typing import Callable
 
 
+_INTEGER_CALC_REQUEST = re.compile(
+    r"(?:请)?(?:帮我)?(?:计算|算一下)\s*[:：]?\s*"
+    r"(?P<expr>[0-9()+*×−\-\s]+?)\s*(?:的结果|等于多少|是多少)?\s*[?？。]?"
+)
+
+
 @dataclass
 class ToolResult:
     ok: bool
@@ -72,6 +78,19 @@ class ToolRegistry:
             return None
         return self.execute(*intent)
 
+    def try_integer_calculation(self, query: str) -> ToolResult | None:
+        """只短路整条请求明确指定的整数加减乘法，复合指令留给编排器。"""
+        if len(query) > 160:
+            return None
+        match = _INTEGER_CALC_REQUEST.fullmatch(query.strip())
+        if not match:
+            return None
+        expr = match["expr"].strip().replace("×", "*").replace("−", "-")
+        if "**" in expr or not any(op in expr for op in "+-*"):
+            return None
+        result = self.execute("calculator", {"expr": expr})
+        return result if result.ok else None
+
 
 def default_registry() -> ToolRegistry:
     """内置 mock 工具：确定性输出，便于评测与演示。"""
@@ -88,7 +107,9 @@ def default_registry() -> ToolRegistry:
         # 沙箱内只允许数字与运算符（正则白名单），杜绝 eval 注入
         if not re.fullmatch(r"[\d+\-*/().\s]+", expr):
             raise ValueError("非法表达式")
-        return f"{expr} = {eval(expr, {'__builtins__': {}}, {}):.6g}"  # noqa: S307 白名单后求值
+        value = eval(expr, {"__builtins__": {}}, {})  # noqa: S307 白名单后求值
+        rendered = str(value) if type(value) is int else format(value, ".6g")
+        return f"{expr} = {rendered}"
 
     reg.register("get_weather", ["city"], get_weather)
     reg.register("send_reminder", ["to"], send_reminder)

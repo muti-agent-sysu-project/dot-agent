@@ -22,7 +22,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import re
+import statistics
 import sys
 import time
 from datetime import datetime
@@ -108,8 +110,8 @@ class ModeRunner:
             m = result.metrics
             self.pipeline.reset_meter()
             return {
-                "correct": score_one(item, result.answer),
-                "answer": result.answer[:500],
+                "correct": result.success and score_one(item, result.answer),
+                "answer": result.answer,
                 "cloud_in": m["C_API_in"], "cloud_out": m["C_API_out"],
                 "unknown": m["unknown_usage_calls"],
                 "time_s": m["C_time_s"] or 0.0,
@@ -132,7 +134,7 @@ class ModeRunner:
         cloud_out = r.completion_tokens if self.client.tier is ModelTier.MC else 0
         return {
             "correct": score_one(item, r.text),
-            "answer": r.text[:500],
+            "answer": r.text,
             "cloud_in": 0 if r.usage_missing else cloud_in,
             "cloud_out": 0 if r.usage_missing else cloud_out,
             "unknown": int(r.usage_missing),
@@ -144,7 +146,6 @@ class ModeRunner:
 def summarize(records: list[dict]) -> dict:
     n = len(records)
     times = sorted(r["time_s"] for r in records)
-    p95_idx = min(int(0.95 * (n - 1)), n - 1)
     return {
         "n": n,
         "acc": sum(r["correct"] for r in records) / n if n else 0.0,
@@ -152,8 +153,8 @@ def summarize(records: list[dict]) -> dict:
         "cloud_out": sum(r["cloud_out"] for r in records),
         "unknown": sum(r["unknown"] for r in records),
         "errors": sum(1 for r in records if r.get("error")),
-        "t_med": times[n // 2] if n else 0.0,
-        "t_p95": times[p95_idx] if n else 0.0,
+        "t_med": statistics.median(times) if n else 0.0,
+        "t_p95": times[math.ceil(0.95 * n) - 1] if n else 0.0,  # nearest rank
     }
 
 

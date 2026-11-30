@@ -99,6 +99,24 @@ def test_dependency_judge_goes_to_cloud_and_sink_is_key_step():
     assert by_id["s1"]["assigned"] == ModelTier.MD.value   # 普通子任务留在本地
 
 
+def test_context_budget_retains_older_direct_parent_before_unrelated_answer():
+    from dot_agent.orchestrator.escalator import EscalationGuard
+    from dot_agent.orchestrator.router import POLICY
+    from dot_agent.types import Label
+    from types import SimpleNamespace
+
+    calls = []
+    agent = AgentPipeline(
+        StubModelClient(ModelTier.MD), _recording_client(ModelTier.MC, calls, _cloud),
+        context_budget_bytes=10,
+    )
+    execute = agent._make_executor(SimpleNamespace(label=Label.REASONING), POLICY[Label.REASONING],
+                                   EscalationGuard(), [], "q")
+    node = SubTask("s3", "c", deps=["s1"], key=True)
+    asyncio.run(execute(node, {"s1": "parent", "s2": "unrelated"}))
+    assert "s1: parent" in calls[0]["prompt"] and "s2:" not in calls[0]["prompt"]
+
+
 def test_single_key_step_becomes_final_answer_without_extra_summary():
     result, _, cloud_calls = _run()
     assert result.success and result.path == "pipeline"
@@ -111,6 +129,15 @@ def test_decompose_defaults_to_local():
     _, local_calls, cloud_calls = _run()
     assert [c for c in local_calls if c["caller"] is Caller.DECOMPOSE]
     assert not [c for c in cloud_calls if c["caller"] is Caller.DECOMPOSE]
+
+
+def test_standalone_arithmetic_bypasses_both_models():
+    local = StubModelClient(ModelTier.MD)
+    cloud = StubModelClient(ModelTier.MC)
+    result = asyncio.run(AgentPipeline(local, cloud).run("帮我计算 12*(3+4) 的结果"))
+    assert result.success and result.path == "local_calculator"
+    assert result.answer == "12*(3+4) = 84"
+    assert local.call_count == cloud.call_count == result.metrics["C_API_total"] == 0
 
 
 def test_decompose_can_switch_to_cloud():

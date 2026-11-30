@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 import urllib.error
@@ -61,7 +62,7 @@ class OllamaClient(ModelClient):
         if self.want_logprobs:
             payload["logprobs"] = 5  # 不支持时服务端忽略或报错，见下方降级
         t0 = time.perf_counter()
-        data = self._post(payload, allow_logprobs_retry=True)
+        data = await asyncio.to_thread(self._post, payload, allow_logprobs_retry=True)
         latency = time.perf_counter() - t0
 
         text = data.get("response", "")

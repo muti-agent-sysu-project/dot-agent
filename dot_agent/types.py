@@ -96,7 +96,7 @@ class SubTask:
     assigned: ModelTier | None = None
     answer: str = ""
     status: str = "pending"  # pending / running / done / failed
-    level: int = 0           # 拓扑层级：同层可并行，跨层串行
+    level: int = 0           # 拓扑深度；执行仅等待实际前驱
     key: bool = False        # 关键步骤（依赖图汇点）：直接决定最终答案
 
 

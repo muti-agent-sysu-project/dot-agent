@@ -33,10 +33,34 @@ def test_tool_exec_ok_and_errors():
     assert not evil.ok and evil.error_code == "ARG_INVALID"
 
 
+def test_direct_calculation_requires_a_complete_integer_request():
+    registry = default_registry()
+    assert registry.try_integer_calculation("帮我计算 12*(3+4) 的结果").output.endswith("= 84")
+    assert registry.try_integer_calculation("请计算：1234567 × (3−2)？").output.endswith("= 1234567")
+    for query in ("计算 3 + 4 并发送提醒", "解释如何计算 3 + 4", "计算 3 +",
+                  "计算 2**30", "计算 3/4", "2026-11-30", "计算 " + "1+" * 90 + "2"):
+        assert registry.try_integer_calculation(query) is None
+
+
 def test_answer_equiv_tolerance():
     assert answer_equiv("答案是 6.0001 组", "6")
     assert answer_equiv("共 48 平方米", "48")
     assert not answer_equiv("42", "48")
+
+
+def test_numeric_score_reads_final_result_instead_of_any_mentioned_number():
+    from eval.runner import score_one
+
+    item = {"score": "num", "expected": "5"}
+    assert not score_one(item, "中间量 5，最终答案是 8")
+    assert not score_one(item, "计算得 5。\n最终答案：未知")
+    assert not score_one(item, "中间量是 5。无法确定结果。")
+    assert not score_one(item, "答案：5 或 8")
+    assert not score_one(item, "答案：**5** 或 8")
+    assert score_one(item, "最终答案：**5分钟后**剩30升。")
+    assert score_one(item, "先取 8。\n最终答案：\n" + r"\boxed{5}" + "\n验算用了 2 种方法。")
+    assert score_one(item, "8 - 3 = 5")
+    assert answer_equiv("Final answer: -1.25e3", "-1,250")
 
 
 def test_constraints():
@@ -44,6 +68,15 @@ def test_constraints():
     assert not check_constraints("总花费 620 元", [{"op": "le", "value": 500}])
     assert check_constraints("安排 4 段", [{"op": "ge", "value": 3}, {"op": "le", "value": 4}])
     assert check_constraints("含素食 6 份", [{"op": "contains", "value": "素食"}])
+
+
+def test_eval_reports_even_median_and_nearest_rank_p95():
+    from eval.runner import summarize
+
+    rows = [dict(time_s=t, correct=True, cloud_in=0, cloud_out=0, unknown=0)
+            for t in range(1, 11)]
+    result = summarize(rows)
+    assert result["t_med"] == 5.5 and result["t_p95"] == 10
 
 
 def test_verifier_exec_without_tool_result():

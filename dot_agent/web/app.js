@@ -92,7 +92,7 @@ async function run() {
 function render(d) {
   $("answer").textContent = d.answer;
   $("path").textContent = {
-    cache_hit: "缓存命中", fast_path: "快速通道·本地直答",
+    cache_hit: "缓存命中", fast_path: "快速通道·本地直答", local_calculator: "本地计算器",
     pipeline: "分解流水线", direct_cloud: "整题收敛云端",
     evidence_bm25: "检索证据 → 云端回答", evidence_local: "本地选证据 → 云端回答",
     evidence_full_fallback: "全文云端回退", evidence_failed: "资料问答未完成",
