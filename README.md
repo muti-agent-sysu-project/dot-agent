@@ -104,3 +104,7 @@ python scripts/run_autodl.py server --host 127.0.0.1 --port 8765
 - 2026-11-22 在本地 Qwen3-4B-Instruct-2507 上引入 DoT 启发的依赖图/关键步骤路由：`gsm8k_style` 10 题 signal/rule 均为 **9/10**，控制组 18 题 **17/18**，与本地/云端单模型持平；这是小样本 pilot，不是论文级结论。设计与边界见 [DoT 启发的端云编排](docs/DOT_INSPIRED_ROUTING.md)。
 - 当前部署的真实资料问答、失败路径与正式效率对照尚待完成；未宣称质量、云端 token 和完整时延联合改善。
 - 缓存主要是精确匹配与 TTL；天气和提醒是演示工具；当前真实接口未验证 alpha-quantile。通用评分、信号开关、阈值和完整计时仍有正式评测前需处理的边界，见 [交付说明](docs/RELEASE_20261025.md)。
+
+## 证据分解与端云协作实验
+
+六组配对实验比较整题云答、两种分解计划、同图端云分工和依赖就绪并行。数据准备、运行命令和质量验收口径见[实验说明](docs/EVIDENCE_DECOMPOSITION.md)。

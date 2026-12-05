@@ -35,6 +35,7 @@ config.local.json
 # New experiment outputs stay local; retain only the historical offline fixtures
 eval/report*.md
 reports/*
+data/research/
 !reports/unified-evidence-acceptance-20261021.json
 !reports/unified-evidence-demo-reviewed-20261021/
 !reports/unified-evidence-demo-reviewed-20261021/**

@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import statistics
 import sys
 import time
@@ -59,7 +60,12 @@ def cloud_client(file=ROOT / ".env", model_override=None, *, direct=False):
         if name in os.environ:
             env[name] = os.environ[name]
     url = env.get("CLOUD_BASE_URL", "https://api.deepseek.com")
-    key = OpenAICompatClient.cloud_key(env, url)
+    # Both names may refer to the same provider. A process-level official key
+    # takes precedence even when the old file used the generic variable name.
+    key = OpenAICompatClient.cloud_key(os.environ, url) or OpenAICompatClient.cloud_key(env, url)
+    if (url.rstrip("/") in {"https://api.deepseek.com", "https://api.deepseek.com/v1"}
+            and re.fullmatch(r"sk-[A-Za-z0-9_-]+;", key)):
+        key = key[:-1]
     if not key:
         raise ValueError("configure CLOUD_API_KEY or an official DEEPSEEK_API_KEY for cloud measurement")
     return OpenAICompatClient(url, key, model_override or env.get("CLOUD_MODEL", "deepseek-flash"),

@@ -8,3 +8,4 @@ dependencies = []  # 框架阶段零三方依赖；接入真实模型时按需�
 [project.optional-dependencies]
 dev = ["pytest"]
 benchmark = ["pyarrow"]
+research = ["jieba==0.42.1", "rouge==1.0.1"]

@@ -47,12 +47,16 @@ class MeteredClient(ModelClient):
         run_id: str = "default",
         fallback: "MeteredClient | None" = None,  # 云端不可用时的本地兜底
         retries: int = 1,
+        db_path=None,
+        task_id: str = "",
     ) -> None:
         self.inner = inner
         self.meter = meter
         self.run_id = run_id
         self.fallback = fallback
         self.retries = retries
+        self.db_path = db_path
+        self.task_id = task_id
         self.tier = inner.tier
         self.name = inner.name
 
@@ -129,10 +133,11 @@ class MeteredClient(ModelClient):
             usage_missing=usage_missing, note=error or "", cached_prompt_tokens=cached_prompt_tokens,
         )
         try:
-            store.record_call(
+            self.last_call_id = store.record_call(
                 caller=caller.value, tier=tier.value, requested_tier=requested_tier.value,
                 model=self.name, prompt_tokens=pt, completion_tokens=ct, latency_s=latency,
                 run_id=self.run_id, usage_missing=usage_missing, error=error,
+                db_path=self.db_path, task_id=self.task_id,
             )
         except (OSError, sqlite3.Error):
             raise LedgerWriteError("call_ledger_write_failed") from None
